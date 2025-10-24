@@ -1,0 +1,96 @@
+# MinIO Self-Hosted Object Storage Configuration
+# S3-compatible object storage for modern applications
+
+version: '3.8'
+
+services:
+  minio:
+    image: minio/minio:RELEASE.2025-10-15T00-00-00Z
+    container_name: minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      # MinIO Configuration
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin123
+      - MINIO_BROWSER_REDIRECT_URL=https://storage.yourdomain.com
+      
+      # Security
+      - MINIO_SERVER_URL=https://storage.yourdomain.com
+      - MINIO_BROWSER_REDIRECT_URL=https://storage.yourdomain.com
+      
+      # Performance
+      - MINIO_CACHE_DRIVES=/tmp/cache
+      - MINIO_CACHE_EXCLUDE=*.pdf,*.mp4
+      - MINIO_CACHE_QUOTA=80
+      - MINIO_CACHE_AFTER=3
+      - MINIO_CACHE_WATERMARK_LOW=70
+      - MINIO_CACHE_WATERMARK_HIGH=90
+      
+      # Logging
+      - MINIO_LOG_LEVEL=info
+      - MINIO_AUDIT_LOG_ENABLE=on
+      - MINIO_AUDIT_LOG_FORMAT=json
+      
+    volumes:
+      - minio_data:/data
+      - minio_cache:/tmp/cache
+      - ./minio/config:/root/.minio
+    command: server /data --console-address ":9001"
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.minio.rule=Host(`storage.yourdomain.com`)"
+      - "traefik.http.routers.minio.tls.certresolver=letsencrypt"
+      - "traefik.http.services.minio.loadbalancer.server.port=9000"
+      - "traefik.http.routers.minio-console.rule=Host(`storage.yourdomain.com`) && PathPrefix(`/console`)"
+      - "traefik.http.routers.minio-console.tls.certresolver=letsencrypt"
+      - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
+      - "traefik.docker.network=traefik"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # MinIO Client for bucket management
+  minio-client:
+    image: minio/mc:RELEASE.2025-10-15T00-00-00Z
+    container_name: minio-client
+    restart: "no"
+    depends_on:
+      - minio
+    environment:
+      - MINIO_SERVER_URL=https://storage.yourdomain.com
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin123
+    volumes:
+      - ./minio/scripts:/scripts
+    networks:
+      - internal
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadmin123;
+      /usr/bin/mc mb myminio/app-uploads --ignore-existing;
+      /usr/bin/mc mb myminio/app-documents --ignore-existing;
+      /usr/bin/mc mb myminio/app-backups --ignore-existing;
+      /usr/bin/mc policy set public myminio/app-uploads;
+      /usr/bin/mc policy set private myminio/app-documents;
+      /usr/bin/mc policy set private myminio/app-backups;
+      /usr/bin/mc lifecycle set /scripts/lifecycle.json myminio/app-backups;
+      echo 'MinIO buckets created successfully';
+      "
+
+volumes:
+  minio_data:
+  minio_cache:
+
+networks:
+  traefik:
+    external: true
+  internal:
+    driver: bridge

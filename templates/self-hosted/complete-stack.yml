@@ -1,0 +1,432 @@
+# Complete Self-Hosted Stack Docker Compose
+# Ubuntu, Traefik 3.0, Zitadel 2.0, FastAPI, Next.js 15, React Native CLI, Supabase Self-hosted, n8n Self-hosted, Redis, MinIO, Loki, Prometheus
+
+version: '3.8'
+
+networks:
+  traefik:
+    external: true
+  internal:
+    driver: bridge
+
+volumes:
+  # Traefik
+  traefik_data:
+  traefik_logs:
+  
+  # Zitadel
+  zitadel_data:
+  zitadel_postgres_data:
+  
+  # Supabase
+  supabase_postgres_data:
+  supabase_storage_data:
+  
+  # n8n
+  n8n_data:
+  n8n_postgres_data:
+  n8n_redis_data:
+  
+  # MinIO
+  minio_data:
+  minio_cache:
+  
+  # Redis
+  redis_data:
+  
+  # Monitoring
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  
+  # Applications
+  fastapi_data:
+  nextjs_data:
+
+services:
+  # ========================================
+  # REVERSE PROXY & LOAD BALANCER
+  # ========================================
+  traefik:
+    image: traefik:v3.0
+    container_name: traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"  # Dashboard
+    environment:
+      - TRAEFIK_API_DASHBOARD=true
+      - TRAEFIK_API_INSECURE=true
+      - TRAEFIK_PROVIDERS_DOCKER=true
+      - TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT=false
+      - TRAEFIK_PROVIDERS_DOCKER_NETWORK=traefik
+      - TRAEFIK_ENTRYPOINTS_WEB_ADDRESS=:80
+      - TRAEFIK_ENTRYPOINTS_WEBSECURE_ADDRESS=:443
+      - TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL=admin@yourdomain.com
+      - TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_STORAGE=/etc/traefik/acme.json
+      - TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_HTTPCHALLENGE_ENTRYPOINT=web
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_data:/etc/traefik
+      - traefik_logs:/var/log/traefik
+    networks:
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik.rule=Host(`traefik.yourdomain.com`)"
+      - "traefik.http.routers.traefik.tls.certresolver=letsencrypt"
+      - "traefik.http.services.traefik.loadbalancer.server.port=8080"
+      - "traefik.http.routers.traefik.middlewares=auth"
+      - "traefik.http.middlewares.auth.basicauth.users=admin:$$2y$$10$$..."
+
+  # ========================================
+  # IDENTITY & AUTHENTICATION
+  # ========================================
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:2.0.0
+    container_name: zitadel
+    restart: unless-stopped
+    environment:
+      - ZITADEL_DATABASE_POSTGRES_HOST=zitadel-postgres
+      - ZITADEL_DATABASE_POSTGRES_DATABASE=zitadel
+      - ZITADEL_DATABASE_POSTGRES_USER=zitadel
+      - ZITADEL_DATABASE_POSTGRES_PASSWORD=zitadel_password
+      - ZITADEL_EXTERNALPORT=8080
+      - ZITADEL_EXTERNALDOMAIN=auth.yourdomain.com
+      - ZITADEL_EXTERNALSECURE=true
+      - ZITADEL_MASTERKEY=your_master_key_here
+      - ZITADEL_CACHE_REDIS_HOST=redis
+      - ZITADEL_CACHE_REDIS_PORT=6379
+      - ZITADEL_CACHE_REDIS_PASSWORD=redis_password
+    depends_on:
+      - zitadel-postgres
+      - redis
+    networks:
+      - traefik
+      - internal
+    volumes:
+      - zitadel_data:/var/lib/zitadel
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.zitadel.rule=Host(`auth.yourdomain.com`)"
+      - "traefik.http.routers.zitadel.tls.certresolver=letsencrypt"
+      - "traefik.http.services.zitadel.loadbalancer.server.port=8080"
+
+  zitadel-postgres:
+    image: postgres:15-alpine
+    container_name: zitadel-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=zitadel
+      - POSTGRES_USER=zitadel
+      - POSTGRES_PASSWORD=zitadel_password
+    volumes:
+      - zitadel_postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  # ========================================
+  # DATABASE & BACKEND
+  # ========================================
+  supabase-postgres:
+    image: supabase/postgres:15.1.1.147
+    container_name: supabase-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=supabase_password
+      - POSTGRES_DB=postgres
+    volumes:
+      - supabase_postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  supabase-storage:
+    image: supabase/storage-api:v1.200.0
+    container_name: supabase-storage
+    restart: unless-stopped
+    environment:
+      - ANON_KEY=your_supabase_anon_key
+      - SERVICE_KEY=your_supabase_service_key
+      - POSTGRES_PASSWORD=supabase_password
+      - POSTGRES_HOST=supabase-postgres
+      - POSTGRES_DB=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=postgres
+      - GLOBAL_S3_BUCKET=supabase-storage
+      - FILE_SIZE_LIMIT=52428800
+      - STORAGE_BACKEND=file
+      - FILE_STORAGE_BACKEND_PATH=/var/lib/storage
+      - TENANT_ID=stub
+      - REGION=stub
+      - GLOBAL_S3_ENDPOINT=http://minio:9000
+      - GLOBAL_S3_REGION=us-east-1
+      - GLOBAL_S3_ACCESS_KEY_ID=minioadmin
+      - GLOBAL_S3_SECRET_ACCESS_KEY=minioadmin123
+    depends_on:
+      - supabase-postgres
+      - minio
+    volumes:
+      - supabase_storage_data:/var/lib/storage
+    networks:
+      - internal
+
+  # ========================================
+  # API SERVICES
+  # ========================================
+  fastapi:
+    build:
+      context: ./fastapi
+      dockerfile: Dockerfile
+    container_name: fastapi
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://postgres:supabase_password@supabase-postgres:5432/postgres
+      - REDIS_URL=redis://redis:6379/0
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin123
+      - ZITADEL_DOMAIN=auth.yourdomain.com
+      - ZITADEL_CLIENT_ID=your_client_id
+      - ZITADEL_CLIENT_SECRET=your_client_secret
+    depends_on:
+      - supabase-postgres
+      - redis
+      - minio
+      - zitadel
+    volumes:
+      - fastapi_data:/app/data
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.fastapi.rule=Host(`api.yourdomain.com`) || PathPrefix(`/api`)"
+      - "traefik.http.routers.fastapi.tls.certresolver=letsencrypt"
+      - "traefik.http.services.fastapi.loadbalancer.server.port=8000"
+      - "traefik.http.routers.fastapi.middlewares=api-cors,api-rate-limit"
+
+  # ========================================
+  # FRONTEND APPLICATIONS
+  # ========================================
+  nextjs:
+    build:
+      context: ./nextjs
+      dockerfile: Dockerfile
+    container_name: nextjs
+    restart: unless-stopped
+    environment:
+      - NEXT_PUBLIC_API_URL=https://api.yourdomain.com
+      - NEXT_PUBLIC_SUPABASE_URL=https://yourdomain.com/supabase
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+      - NEXT_PUBLIC_ZITADEL_DOMAIN=auth.yourdomain.com
+      - NEXT_PUBLIC_MINIO_ENDPOINT=https://storage.yourdomain.com
+    depends_on:
+      - fastapi
+      - supabase-storage
+    volumes:
+      - nextjs_data:/app/.next
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.nextjs.rule=Host(`yourdomain.com`)"
+      - "traefik.http.routers.nextjs.tls.certresolver=letsencrypt"
+      - "traefik.http.services.nextjs.loadbalancer.server.port=3000"
+
+  # ========================================
+  # WORKFLOW AUTOMATION
+  # ========================================
+  n8n:
+    image: n8nio/n8n:1.8.0
+    container_name: n8n
+    restart: unless-stopped
+    environment:
+      - N8N_HOST=automation.yourdomain.com
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://automation.yourdomain.com
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=n8n-postgres
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n
+      - DB_POSTGRESDB_PASSWORD=n8n_password
+      - EXECUTIONS_MODE=queue
+      - QUEUE_BULL_REDIS_HOST=redis
+      - QUEUE_BULL_REDIS_PORT=6379
+      - QUEUE_BULL_REDIS_PASSWORD=redis_password
+      - QUEUE_BULL_REDIS_DB=1
+      - N8N_ENCRYPTION_KEY=your_encryption_key_here
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin_password
+    depends_on:
+      - n8n-postgres
+      - redis
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.n8n.rule=Host(`automation.yourdomain.com`)"
+      - "traefik.http.routers.n8n.tls.certresolver=letsencrypt"
+      - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+
+  n8n-postgres:
+    image: postgres:15-alpine
+    container_name: n8n-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=n8n
+      - POSTGRES_USER=n8n
+      - POSTGRES_PASSWORD=n8n_password
+    volumes:
+      - n8n_postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  # ========================================
+  # OBJECT STORAGE
+  # ========================================
+  minio:
+    image: minio/minio:RELEASE.2025-10-15T00-00-00Z
+    container_name: minio
+    restart: unless-stopped
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin123
+      - MINIO_BROWSER_REDIRECT_URL=https://storage.yourdomain.com
+    volumes:
+      - minio_data:/data
+      - minio_cache:/tmp/cache
+    command: server /data --console-address ":9001"
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.minio.rule=Host(`storage.yourdomain.com`)"
+      - "traefik.http.routers.minio.tls.certresolver=letsencrypt"
+      - "traefik.http.services.minio.loadbalancer.server.port=9000"
+      - "traefik.http.routers.minio-console.rule=Host(`storage.yourdomain.com`) && PathPrefix(`/console`)"
+      - "traefik.http.routers.minio-console.tls.certresolver=letsencrypt"
+      - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
+
+  # ========================================
+  # CACHE & QUEUE
+  # ========================================
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    command: redis-server --requirepass redis_password
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+
+  # ========================================
+  # MONITORING & OBSERVABILITY
+  # ========================================
+  prometheus:
+    image: prom/prometheus:v2.40.0
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.prometheus.rule=Host(`monitor.yourdomain.com`) && PathPrefix(`/prometheus`)"
+      - "traefik.http.routers.prometheus.tls.certresolver=letsencrypt"
+      - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin_password
+      - GF_INSTALL_PLUGINS=redis-datasource,prometheus-datasource
+      - GF_SERVER_ROOT_URL=https://monitor.yourdomain.com
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+    networks:
+      - traefik
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=Host(`monitor.yourdomain.com`)"
+      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+
+  loki:
+    image: grafana/loki:v2.7.0
+    container_name: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml
+      - loki_data:/loki
+    networks:
+      - internal
+
+  promtail:
+    image: grafana/promtail:v2.7.0
+    container_name: promtail
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/promtail-config.yml:/etc/promtail/config.yml
+      - /var/log:/var/log
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - internal
+
+  # ========================================
+  # SYSTEM MONITORING
+  # ========================================
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    networks:
+      - internal
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    privileged: true
+    networks:
+      - internal

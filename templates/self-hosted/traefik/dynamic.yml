@@ -1,0 +1,141 @@
+# Traefik Dynamic Configuration
+# Service-specific routing and middleware
+
+http:
+  middlewares:
+    # API rate limiting
+    api-rate-limit:
+      rateLimit:
+        burst: 200
+        average: 100
+    
+    # CORS for API
+    api-cors:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        accessControlAllowOriginList:
+          - "https://yourdomain.com"
+          - "http://localhost:3000"
+        accessControlAllowHeaders:
+          - "Content-Type"
+          - "Authorization"
+          - "X-Requested-With"
+        accessControlMaxAge: 100
+        addVaryHeader: true
+    
+    # Strip API prefix
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+    
+    # Auth middleware for protected routes
+    auth-middleware:
+      forwardAuth:
+        address: "http://zitadel:8080/api/v1/auth/verify"
+        authResponseHeaders:
+          - "X-User-ID"
+          - "X-User-Email"
+          - "X-User-Roles"
+    
+    # Compression
+    compress:
+      compress: {}
+
+  routers:
+    # API Gateway
+    api-router:
+      rule: "Host(`api.yourdomain.com`) || PathPrefix(`/api`)"
+      service: "api-service"
+      middlewares:
+        - "api-cors"
+        - "api-rate-limit"
+        - "strip-api-prefix"
+        - "compress"
+      tls:
+        certResolver: "letsencrypt"
+    
+    # Web Application
+    web-router:
+      rule: "Host(`yourdomain.com`)"
+      service: "web-service"
+      middlewares:
+        - "security-headers"
+        - "compress"
+      tls:
+        certResolver: "letsencrypt"
+    
+    # Zitadel Identity Provider
+    zitadel-router:
+      rule: "Host(`auth.yourdomain.com`)"
+      service: "zitadel-service"
+      middlewares:
+        - "security-headers"
+      tls:
+        certResolver: "letsencrypt"
+    
+    # n8n Workflow Automation
+    n8n-router:
+      rule: "Host(`automation.yourdomain.com`)"
+      service: "n8n-service"
+      middlewares:
+        - "auth-middleware"
+        - "security-headers"
+      tls:
+        certResolver: "letsencrypt"
+    
+    # MinIO Object Storage
+    minio-router:
+      rule: "Host(`storage.yourdomain.com`)"
+      service: "minio-service"
+      middlewares:
+        - "auth-middleware"
+        - "security-headers"
+      tls:
+        certResolver: "letsencrypt"
+    
+    # Monitoring Dashboard
+    grafana-router:
+      rule: "Host(`monitor.yourdomain.com`)"
+      service: "grafana-service"
+      middlewares:
+        - "auth-middleware"
+        - "security-headers"
+      tls:
+        certResolver: "letsencrypt"
+
+  services:
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://fastapi:8000"
+    
+    web-service:
+      loadBalancer:
+        servers:
+          - url: "http://nextjs:3000"
+    
+    zitadel-service:
+      loadBalancer:
+        servers:
+          - url: "http://zitadel:8080"
+    
+    n8n-service:
+      loadBalancer:
+        servers:
+          - url: "http://n8n:5678"
+    
+    minio-service:
+      loadBalancer:
+        servers:
+          - url: "http://minio:9000"
+    
+    grafana-service:
+      loadBalancer:
+        servers:
+          - url: "http://grafana:3000"

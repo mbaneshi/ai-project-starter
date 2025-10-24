@@ -19,46 +19,53 @@ class AIProjectInitializer:
     # Project type configurations
     PROJECT_STACKS = {
         "web": {
-            "name": "Web Application (Next.js + Supabase)",
-            "stack": "Next.js 14, TypeScript, Tailwind CSS, Supabase, Vercel",
+            "name": "Web Application (Next.js 15 + Self-hosted Supabase)",
+            "stack": "Next.js 15, TypeScript, Tailwind CSS, Self-hosted Supabase, Traefik, Zitadel",
             "modules": ["auth", "billing", "admin", "analytics"],
-            "services": ["postgresql", "redis"],
-            "ports": {"app": 3000, "db": 5432, "redis": 6379}
+            "services": ["postgresql", "redis", "minio", "traefik", "zitadel"],
+            "ports": {"app": 3000, "db": 5432, "redis": 6379, "minio": 9000, "traefik": 80, "zitadel": 8080}
         },
         "api": {
-            "name": "API Service (FastAPI)",
-            "stack": "FastAPI, PostgreSQL, SQLAlchemy, Alembic, Docker",
-            "modules": ["auth", "core", "webhooks"],
-            "services": ["postgresql", "redis", "rabbitmq"],
-            "ports": {"app": 8000, "db": 5432, "redis": 6379, "rabbitmq": 5672}
+            "name": "API Service (FastAPI + Self-hosted Stack)",
+            "stack": "FastAPI 0.115+, PostgreSQL, SQLAlchemy, Alembic, Traefik, Zitadel, MinIO",
+            "modules": ["auth", "core", "webhooks", "automation"],
+            "services": ["postgresql", "redis", "minio", "traefik", "zitadel", "n8n"],
+            "ports": {"app": 8000, "db": 5432, "redis": 6379, "minio": 9000, "traefik": 80, "zitadel": 8080, "n8n": 5678}
         },
         "mobile": {
-            "name": "Mobile App (React Native + Expo)",
-            "stack": "React Native, Expo, TypeScript, Supabase",
-            "modules": ["auth", "offline-sync", "push-notifications"],
-            "services": ["supabase"],
-            "ports": {"expo": 19000}
+            "name": "Mobile App (React Native CLI + Self-hosted)",
+            "stack": "React Native CLI 3.2+, TypeScript, Self-hosted Supabase, Zitadel",
+            "modules": ["auth", "offline-sync", "push-notifications", "file-upload"],
+            "services": ["supabase", "minio", "zitadel"],
+            "ports": {"metro": 8081, "supabase": 54321, "minio": 9000, "zitadel": 8080}
         },
         "desktop": {
-            "name": "Desktop Application (Electron)",
-            "stack": "Electron, React, TypeScript, SQLite",
-            "modules": ["auth", "local-storage", "auto-updater"],
-            "services": [],
-            "ports": {"app": 3000}
+            "name": "Desktop Application (Electron + Self-hosted)",
+            "stack": "Electron, React, TypeScript, Self-hosted Supabase, MinIO",
+            "modules": ["auth", "local-storage", "auto-updater", "file-sync"],
+            "services": ["supabase", "minio"],
+            "ports": {"app": 3000, "supabase": 54321, "minio": 9000}
         },
         "cli": {
-            "name": "CLI Tool (Python)",
-            "stack": "Python, Click, Rich, SQLite",
-            "modules": ["commands", "config", "output"],
-            "services": [],
-            "ports": {}
+            "name": "CLI Tool (Python + Self-hosted APIs)",
+            "stack": "Python 3.12+, Click, Rich, Self-hosted APIs, MinIO",
+            "modules": ["commands", "config", "output", "file-operations"],
+            "services": ["minio"],
+            "ports": {"minio": 9000}
         },
         "microservice": {
-            "name": "Microservice (Node.js)",
-            "stack": "Node.js, Express, PostgreSQL, RabbitMQ, Docker",
-            "modules": ["api", "queue", "events"],
-            "services": ["postgresql", "rabbitmq"],
-            "ports": {"app": 3000, "db": 5432, "rabbitmq": 5672}
+            "name": "Microservice (Node.js + Self-hosted Stack)",
+            "stack": "Node.js 20.5+, Express, PostgreSQL, Redis, Traefik, Zitadel",
+            "modules": ["api", "queue", "events", "auth"],
+            "services": ["postgresql", "redis", "traefik", "zitadel"],
+            "ports": {"app": 3000, "db": 5432, "redis": 6379, "traefik": 80, "zitadel": 8080}
+        },
+        "self-hosted": {
+            "name": "Complete Self-Hosted Stack",
+            "stack": "Ubuntu, Traefik 3.0, Zitadel 2.0, FastAPI, Next.js 15, React Native CLI, Supabase Self-hosted, n8n Self-hosted, Redis, MinIO, Loki, Prometheus",
+            "modules": ["auth", "api", "web", "mobile", "automation", "monitoring", "storage"],
+            "services": ["traefik", "zitadel", "supabase", "n8n", "redis", "minio", "loki", "prometheus", "grafana"],
+            "ports": {"traefik": 80, "zitadel": 8080, "supabase": 54321, "n8n": 5678, "redis": 6379, "minio": 9000, "loki": 3100, "prometheus": 9090, "grafana": 3001}
         }
     }
     
@@ -1660,6 +1667,22 @@ Make this production-ready from day one. Include all best practices, security me
         print(f"2. Review and update .env file")
         print(f"3. Run the AI prompt with: claude-code < {prompt_file.name}")
         print("4. Run: make install && make dev")
+        
+        if self.project_type == "self-hosted":
+            print("\n🚀 Self-Hosted Stack Setup:")
+            print("1. Copy templates/self-hosted/ to your project")
+            print("2. Update domain names in configuration files")
+            print("3. Generate SSL certificates and update secrets")
+            print("4. Run: docker network create traefik")
+            print("5. Run: docker-compose -f complete-stack.yml up -d")
+            print("6. Access services:")
+            print("   - Web App: https://yourdomain.com")
+            print("   - API: https://api.yourdomain.com")
+            print("   - Auth: https://auth.yourdomain.com")
+            print("   - Storage: https://storage.yourdomain.com")
+            print("   - Automation: https://automation.yourdomain.com")
+            print("   - Monitoring: https://monitor.yourdomain.com")
+        
         print("\n🎯 Your project is ready for AI-powered development!")
 
 

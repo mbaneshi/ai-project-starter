@@ -13,12 +13,13 @@ This starter kit embodies the best practices for building modern software in 202
 ## ✨ Features
 
 ### 📋 Complete Project Templates
-- Web Applications (Next.js + Supabase)
-- API Services (FastAPI/Express)
-- Mobile Apps (React Native + Expo)
-- Desktop Applications (Electron)
-- CLI Tools (Python/Node.js)
-- Microservices (Docker-based)
+- Web Applications (Next.js 15 + Self-hosted Supabase)
+- API Services (FastAPI 0.115+ + Self-hosted Stack)
+- Mobile Apps (React Native CLI 3.2+ + Self-hosted)
+- Desktop Applications (Electron + Self-hosted)
+- CLI Tools (Python 3.12+ + Self-hosted APIs)
+- Microservices (Node.js 20.5+ + Self-hosted Stack)
+- **Complete Self-Hosted Stack** (Ubuntu, Traefik 3.0, Zitadel 2.0, Supabase Self-hosted, n8n Self-hosted, Redis, MinIO, Loki, Prometheus)
 
 ### 🤖 AI-Optimized
 - Comprehensive prompt library
@@ -84,12 +85,13 @@ python scripts/init-project.py my-awesome-app web
 ```
 
 Available project types:
-- `web` - Web Application (Next.js + Supabase)
-- `api` - API Service (FastAPI)
-- `mobile` - Mobile App (React Native + Expo)
-- `desktop` - Desktop Application (Electron)
-- `cli` - CLI Tool (Python)
-- `microservice` - Microservice (Node.js)
+- `web` - Web Application (Next.js 15 + Self-hosted Supabase)
+- `api` - API Service (FastAPI 0.115+ + Self-hosted Stack)
+- `mobile` - Mobile App (React Native CLI 3.2+ + Self-hosted)
+- `desktop` - Desktop Application (Electron + Self-hosted)
+- `cli` - CLI Tool (Python 3.12+ + Self-hosted APIs)
+- `microservice` - Microservice (Node.js 20.5+ + Self-hosted Stack)
+- `self-hosted` - Complete Self-Hosted Stack (Ubuntu, Traefik 3.0, Zitadel 2.0, Supabase Self-hosted, n8n Self-hosted, Redis, MinIO, Loki, Prometheus)
 
 4. **Navigate to your new project**:
 ```bash

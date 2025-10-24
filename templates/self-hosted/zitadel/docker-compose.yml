@@ -1,0 +1,101 @@
+# Zitadel 2.0 Configuration for Self-Hosted Identity Management
+# Modern identity provider with OIDC/OAuth2 support
+
+version: '3.8'
+
+services:
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:2.0.0
+    container_name: zitadel
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Database Configuration
+      - ZITADEL_DATABASE_POSTGRES_HOST=postgres
+      - ZITADEL_DATABASE_POSTGRES_PORT=5432
+      - ZITADEL_DATABASE_POSTGRES_DATABASE=zitadel
+      - ZITADEL_DATABASE_POSTGRES_USER=zitadel
+      - ZITADEL_DATABASE_POSTGRES_PASSWORD=zitadel_password
+      - ZITADEL_DATABASE_POSTGRES_SSL_MODE=disable
+      
+      # External Configuration
+      - ZITADEL_EXTERNALPORT=8080
+      - ZITADEL_EXTERNALDOMAIN=auth.yourdomain.com
+      - ZITADEL_EXTERNALSECURE=true
+      
+      # Master Key (Generate with: openssl rand -base64 32)
+      - ZITADEL_MASTERKEY=your_master_key_here
+      
+      # Default Instance Configuration
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_HOST=postgres
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_PORT=5432
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_DATABASE=zitadel
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_USER=zitadel
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_PASSWORD=zitadel_password
+      - ZITADEL_DEFAULTINSTANCE_DATABASE_POSTGRES_SSL_MODE=disable
+      
+      # Cache Configuration
+      - ZITADEL_CACHE_REDIS_HOST=redis
+      - ZITADEL_CACHE_REDIS_PORT=6379
+      - ZITADEL_CACHE_REDIS_PASSWORD=redis_password
+      
+      # Logging
+      - ZITADEL_LOG_LEVEL=info
+      - ZITADEL_LOG_FORMAT=json
+      
+      # Security
+      - ZITADEL_SECURITY_HEADERS_ENABLED=true
+      - ZITADEL_SECURITY_CORS_ENABLED=true
+      - ZITADEL_SECURITY_CORS_ALLOWEDORIGINS=https://yourdomain.com,https://api.yourdomain.com
+      
+      # Features
+      - ZITADEL_FEATURES_LOGIN_DEFAULT_REDIRECT_URI=https://yourdomain.com/dashboard
+      - ZITADEL_FEATURES_LOGIN_ALLOW_EXTERNAL_IDP=true
+      - ZITADEL_FEATURES_LOGIN_ALLOW_USERNAME_PASSWORD=true
+      - ZITADEL_FEATURES_LOGIN_ALLOW_REGISTRATION=true
+      
+      # Notifications
+      - ZITADEL_NOTIFICATIONS_PROVIDERS_SMTP_HOST=smtp.yourdomain.com
+      - ZITADEL_NOTIFICATIONS_PROVIDERS_SMTP_PORT=587
+      - ZITADEL_NOTIFICATIONS_PROVIDERS_SMTP_USER=noreply@yourdomain.com
+      - ZITADEL_NOTIFICATIONS_PROVIDERS_SMTP_PASSWORD=smtp_password
+      - ZITADEL_NOTIFICATIONS_PROVIDERS_SMTP_FROM=noreply@yourdomain.com
+      
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - traefik
+      - internal
+    volumes:
+      - zitadel_data:/var/lib/zitadel
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.zitadel.rule=Host(`auth.yourdomain.com`)"
+      - "traefik.http.routers.zitadel.tls.certresolver=letsencrypt"
+      - "traefik.http.services.zitadel.loadbalancer.server.port=8080"
+      - "traefik.docker.network=traefik"
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: zitadel-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=zitadel
+      - POSTGRES_USER=zitadel
+      - POSTGRES_PASSWORD=zitadel_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+volumes:
+  zitadel_data:
+  postgres_data:
+
+networks:
+  traefik:
+    external: true
+  internal:
+    driver: bridge
