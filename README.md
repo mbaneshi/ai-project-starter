@@ -282,6 +282,7 @@ Contributions are welcome! Please:
 ## 📚 Resources
 
 ### Documentation
+- [AI Development Best Practices](./docs/AI_DEVELOPMENT_BEST_PRACTICES.md) - Comprehensive guide for AI-assisted development with SOLID principles, TDD, and quality standards
 - [Architecture Patterns](./docs/architecture.md)
 - [AI Development Guide](./docs/ai-development.md)
 - [Security Best Practices](./docs/security.md)
@@ -304,6 +305,7 @@ This starter kit incorporates best practices from:
 - Modern DevOps practices
 - AI-assisted development pioneers
 - The open-source ecosystem
+- [Template Starter Rule Prompt](https://github.com/mehdisalescale/templatepstarter-rule-prompt) - AI development best practices and SOLID principles
 
 ## 🚀 Start Building!
 
