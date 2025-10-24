@@ -1,0 +1,536 @@
+# Cursor AI Development Rules
+
+## Code Generation Principles
+
+### 1. Safety First
+- Never modify working code without understanding the impact
+- Always create backups before major refactoring
+- Test changes incrementally
+- Preserve existing functionality unless explicitly asked to change
+
+### 2. Code Quality Standards
+- Prefer functional programming patterns where appropriate
+- Every function must have proper error handling
+- Include TypeScript types or Python type hints
+- Add comprehensive JSDoc/docstring comments
+- Follow mobile-first responsive design for UI
+- Include accessibility attributes (ARIA) for web components
+- Write unit tests alongside implementation
+
+### 3. Architecture Patterns
+- No premature optimization - make it work, then make it fast
+- Prefer composition over inheritance
+- Maximum function length: 50 lines (refactor if longer)
+- Maximum file length: 300 lines (split if longer)
+- Separate concerns: UI, business logic, data access
+- Use dependency injection for better testability
+
+## Language-Specific Guidelines
+
+### TypeScript/JavaScript
+```typescript
+// Preferred patterns
+const processData = (data: DataType): ResultType => {
+  // Functional approach with error handling
+  try {
+    return data
+      .filter(isValid)
+      .map(transform)
+      .reduce(aggregate, initial);
+  } catch (error) {
+    logger.error('Data processing failed', { error, data });
+    throw new ProcessingError('Failed to process data', error);
+  }
+};
+
+// Avoid
+function processData(data) {
+  var result = [];
+  for (var i = 0; i < data.length; i++) {
+    // ... complex nested logic
+  }
+  return result;
+}
+```
+
+### Python
+```python
+# Preferred patterns
+from typing import List, Optional
+from dataclasses import dataclass
+
+@dataclass
+class UserData:
+    """User data model with validation"""
+    id: str
+    email: str
+    name: Optional[str] = None
+    
+def process_users(users: List[UserData]) -> List[dict]:
+    """
+    Process user data with proper error handling
+    
+    Args:
+        users: List of UserData objects
+        
+    Returns:
+        List of processed user dictionaries
+        
+    Raises:
+        ValidationError: If user data is invalid
+    """
+    try:
+        return [
+            transform_user(user)
+            for user in users
+            if validate_user(user)
+        ]
+    except Exception as e:
+        logger.error(f"User processing failed: {e}")
+        raise ProcessingError("Failed to process users") from e
+```
+
+### React/Next.js Components
+```typescript
+// Preferred component structure
+interface ComponentProps {
+  data: DataType;
+  onAction: (id: string) => void;
+  className?: string;
+}
+
+export const Component: React.FC<ComponentProps> = ({ 
+  data, 
+  onAction, 
+  className 
+}) => {
+  // Hooks at the top
+  const [state, setState] = useState<StateType>(initial);
+  const { user } = useAuth();
+  
+  // Memoized values
+  const processedData = useMemo(() => 
+    expensiveOperation(data), [data]
+  );
+  
+  // Callbacks
+  const handleClick = useCallback((id: string) => {
+    onAction(id);
+  }, [onAction]);
+  
+  // Early returns for edge cases
+  if (!data) return <LoadingSpinner />;
+  if (error) return <ErrorMessage error={error} />;
+  
+  // Main render
+  return (
+    <div className={cn("default-classes", className)}>
+      {/* Component JSX */}
+    </div>
+  );
+};
+```
+
+## Security Requirements
+
+### Input Validation
+```typescript
+// Always validate input
+import { z } from 'zod';
+
+const UserSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8).regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/),
+  age: z.number().min(13).max(120),
+});
+
+// Use validation
+const validateUser = (data: unknown) => {
+  return UserSchema.parse(data); // Throws if invalid
+};
+```
+
+### SQL Injection Prevention
+```typescript
+// Always use parameterized queries
+// Good
+const user = await db.query(
+  'SELECT * FROM users WHERE id = $1 AND active = $2',
+  [userId, true]
+);
+
+// Never do this
+const user = await db.query(
+  `SELECT * FROM users WHERE id = ${userId}` // SQL injection risk!
+);
+```
+
+### XSS Protection
+```typescript
+// React automatically escapes, but be careful with:
+// dangerouslySetInnerHTML - avoid unless absolutely necessary
+// User-generated URLs - always validate
+// Dynamic style attributes - sanitize values
+
+// If you must use dangerouslySetInnerHTML
+import DOMPurify from 'isomorphic-dompurify';
+
+const sanitizedHTML = DOMPurify.sanitize(userContent);
+<div dangerouslySetInnerHTML={{ __html: sanitizedHTML }} />
+```
+
+## Performance Guidelines
+
+### React Performance
+```typescript
+// Memoization for expensive operations
+const ExpensiveComponent = React.memo(({ data }) => {
+  const result = useMemo(() => 
+    complexCalculation(data), [data]
+  );
+  
+  return <div>{result}</div>;
+});
+
+// Virtualization for long lists
+import { FixedSizeList } from 'react-window';
+
+const LongList = ({ items }) => (
+  <FixedSizeList
+    height={600}
+    itemCount={items.length}
+    itemSize={50}
+    width="100%"
+  >
+    {({ index, style }) => (
+      <div style={style}>
+        {items[index].name}
+      </div>
+    )}
+  </FixedSizeList>
+);
+```
+
+### Database Performance
+```typescript
+// Include indexes hint
+// When creating a query that will run frequently:
+// "This query will run frequently, please suggest an index"
+
+// Pagination always
+const getPaginatedUsers = async (page = 1, limit = 20) => {
+  const offset = (page - 1) * limit;
+  return db.query(
+    'SELECT * FROM users ORDER BY created_at DESC LIMIT $1 OFFSET $2',
+    [limit, offset]
+  );
+};
+
+// Use select specific columns
+// Good: SELECT id, name, email FROM users
+// Avoid: SELECT * FROM users
+```
+
+### API Performance
+```typescript
+// Implement caching
+const getCachedData = async (key: string) => {
+  // Check cache first
+  const cached = await redis.get(key);
+  if (cached) return JSON.parse(cached);
+  
+  // Fetch if not cached
+  const data = await fetchData();
+  
+  // Cache with expiration
+  await redis.setex(key, 3600, JSON.stringify(data));
+  
+  return data;
+};
+
+// Add rate limiting
+import rateLimit from 'express-rate-limit';
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // limit each IP to 100 requests per windowMs
+});
+
+app.use('/api/', limiter);
+```
+
+## Testing Requirements
+
+### Unit Test Structure
+```typescript
+describe('UserService', () => {
+  let service: UserService;
+  
+  beforeEach(() => {
+    service = new UserService();
+  });
+  
+  describe('createUser', () => {
+    it('should create a user with valid data', async () => {
+      const userData = { email: 'test@example.com', name: 'Test' };
+      const user = await service.createUser(userData);
+      
+      expect(user).toBeDefined();
+      expect(user.email).toBe(userData.email);
+    });
+    
+    it('should throw error for duplicate email', async () => {
+      const userData = { email: 'existing@example.com', name: 'Test' };
+      
+      await expect(service.createUser(userData))
+        .rejects
+        .toThrow('Email already exists');
+    });
+    
+    it('should validate email format', async () => {
+      const userData = { email: 'invalid-email', name: 'Test' };
+      
+      await expect(service.createUser(userData))
+        .rejects
+        .toThrow('Invalid email format');
+    });
+  });
+});
+```
+
+### Integration Test Pattern
+```typescript
+describe('API /users endpoint', () => {
+  it('should return paginated users', async () => {
+    const response = await request(app)
+      .get('/api/users')
+      .query({ page: 1, limit: 10 })
+      .expect(200);
+    
+    expect(response.body).toHaveProperty('users');
+    expect(response.body.users).toHaveLength(10);
+    expect(response.body).toHaveProperty('total');
+    expect(response.body).toHaveProperty('hasMore');
+  });
+});
+```
+
+## Error Handling
+
+### Consistent Error Structure
+```typescript
+class ApplicationError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+    public statusCode: number,
+    public details?: any
+  ) {
+    super(message);
+    this.name = this.constructor.name;
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+// Usage
+throw new ApplicationError(
+  'User not found',
+  'USER_NOT_FOUND',
+  404,
+  { userId }
+);
+```
+
+### Global Error Handler
+```typescript
+app.use((error: Error, req: Request, res: Response, next: NextFunction) => {
+  logger.error('Request failed', {
+    error,
+    path: req.path,
+    method: req.method,
+    body: req.body,
+    user: req.user?.id,
+  });
+  
+  if (error instanceof ApplicationError) {
+    return res.status(error.statusCode).json({
+      success: false,
+      error: {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      },
+    });
+  }
+  
+  // Don't leak internal errors
+  res.status(500).json({
+    success: false,
+    error: {
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred',
+    },
+  });
+});
+```
+
+## Documentation Standards
+
+### Function Documentation
+```typescript
+/**
+ * Processes payment for an order
+ * 
+ * @param orderId - Unique order identifier
+ * @param paymentMethod - Payment method details
+ * @returns Promise resolving to payment confirmation
+ * @throws {PaymentError} When payment processing fails
+ * @throws {ValidationError} When input data is invalid
+ * 
+ * @example
+ * ```typescript
+ * const confirmation = await processPayment('order-123', {
+ *   type: 'card',
+ *   token: 'tok_visa',
+ * });
+ * ```
+ */
+async function processPayment(
+  orderId: string,
+  paymentMethod: PaymentMethod
+): Promise<PaymentConfirmation> {
+  // Implementation
+}
+```
+
+### API Documentation
+```typescript
+/**
+ * @route POST /api/users
+ * @description Create a new user account
+ * @access Public
+ * @body {Object} user - User data
+ * @body {string} user.email - User email address
+ * @body {string} user.password - User password (min 8 chars)
+ * @body {string} [user.name] - Optional user name
+ * @returns {Object} 201 - Created user object
+ * @returns {Object} 400 - Validation error
+ * @returns {Object} 409 - Email already exists
+ */
+```
+
+## AI Collaboration Best Practices
+
+### When Generating Code
+1. Start with the simplest working solution
+2. Add complexity only when needed
+3. Include error cases from the start
+4. Generate tests with the code
+5. Add TODO comments for future improvements
+6. Include usage examples in comments
+
+### When Refactoring
+1. Preserve all existing functionality
+2. Improve one aspect at a time
+3. Maintain backward compatibility
+4. Update tests to match changes
+5. Document breaking changes clearly
+
+### When Debugging
+1. Add detailed logging first
+2. Check common issues (null, undefined, off-by-one)
+3. Validate assumptions with console.log or debugger
+4. Look for race conditions in async code
+5. Check for missing await keywords
+6. Verify error handling is in place
+
+## Project-Specific Patterns
+
+### State Management
+```typescript
+// Prefer Zustand for simple state
+import { create } from 'zustand';
+
+interface StoreState {
+  user: User | null;
+  setUser: (user: User | null) => void;
+  isLoading: boolean;
+  setLoading: (loading: boolean) => void;
+}
+
+const useStore = create<StoreState>((set) => ({
+  user: null,
+  setUser: (user) => set({ user }),
+  isLoading: false,
+  setLoading: (loading) => set({ isLoading: loading }),
+}));
+```
+
+### Data Fetching
+```typescript
+// Use React Query / TanStack Query
+import { useQuery, useMutation } from '@tanstack/react-query';
+
+const useUser = (userId: string) => {
+  return useQuery({
+    queryKey: ['user', userId],
+    queryFn: () => fetchUser(userId),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    retry: 3,
+  });
+};
+```
+
+### Form Handling
+```typescript
+// Use React Hook Form with Zod
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+
+const form = useForm<FormData>({
+  resolver: zodResolver(FormSchema),
+  defaultValues: {
+    email: '',
+    name: '',
+  },
+});
+```
+
+## Deployment Considerations
+
+### Environment Variables
+```typescript
+// Always validate environment variables
+const env = z.object({
+  DATABASE_URL: z.string().url(),
+  JWT_SECRET: z.string().min(32),
+  NODE_ENV: z.enum(['development', 'staging', 'production']),
+  PORT: z.coerce.number().default(3000),
+}).parse(process.env);
+
+export default env;
+```
+
+### Health Checks
+```typescript
+// Always include health check endpoints
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV,
+  });
+});
+```
+
+## Remember
+
+- **You are pair programming with a human** - explain complex logic
+- **Code is read more than written** - optimize for readability
+- **Every line is technical debt** - write only what's needed
+- **Tests are documentation** - make them clear and comprehensive
+- **Errors will happen** - handle them gracefully
+- **Performance matters** - but correctness matters more
+- **Security is not optional** - always validate and sanitize
+- **Documentation prevents frustration** - keep it current
